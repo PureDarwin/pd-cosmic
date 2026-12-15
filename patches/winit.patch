@@ -1,0 +1,73 @@
+diff --git a/.cargo-ok b/.cargo-ok
+new file mode 100644
+index 00000000..e69de29b
+diff --git a/winit-wayland/src/event_loop/mod.rs b/winit-wayland/src/event_loop/mod.rs
+index 65c97412..c280f143 100644
+--- a/winit-wayland/src/event_loop/mod.rs
++++ b/winit-wayland/src/event_loop/mod.rs
+@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
+ use calloop::ping::Ping;
+ use dpi::LogicalSize;
+ use rustix::event::{PollFd, PollFlags};
+-use rustix::pipe::{self, PipeFlags};
++use rustix::pipe;
+ use sctk::reexports::calloop_wayland_source::WaylandSource;
+ use sctk::reexports::client::{Connection, QueueHandle, globals};
+ use tracing::warn;
+@@ -776,7 +776,7 @@ impl PumpEventNotifier {
+         let control = Arc::new((Mutex::new(PumpEventNotifierAction::Pause), Condvar::new()));
+         let control_thread = Arc::clone(&control);
+ 
+-        let (read, write) = match pipe::pipe_with(PipeFlags::CLOEXEC | PipeFlags::NONBLOCK) {
++        let (read, write) = match (|| -> rustix::io::Result<_> { let (r, w) = pipe::pipe()?; rustix::io::fcntl_setfd(&r, rustix::io::FdFlags::CLOEXEC)?; rustix::io::fcntl_setfd(&w, rustix::io::FdFlags::CLOEXEC)?; rustix::fs::fcntl_setfl(&r, rustix::fs::OFlags::NONBLOCK)?; rustix::fs::fcntl_setfl(&w, rustix::fs::OFlags::NONBLOCK)?; Ok((r, w)) })() {
+             Ok((read, write)) => (read, write),
+             Err(_) => return Self { control, handle: None, worker_waker: None },
+         };
+diff --git a/winit/Cargo.toml b/winit/Cargo.toml
+index 5fb82c02..c5c6bc71 100644
+--- a/winit/Cargo.toml
++++ b/winit/Cargo.toml
+@@ -95,7 +95,7 @@ winit-uikit.workspace = true
+ winit-win32.workspace = true
+ 
+ # Linux
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android"))))'.dependencies]
+ libc.workspace = true
+ rustix = { workspace = true, features = ["std", "thread"] }
+ winit-common = { workspace = true, features = ["xkb"] }
+diff --git a/winit/build.rs b/winit/build.rs
+index 1105d584..e0abab46 100644
+--- a/winit/build.rs
++++ b/winit/build.rs
+@@ -9,14 +9,14 @@ fn main() {
+         // Systems.
+         android_platform: { target_os = "android" },
+         web_platform: { all(target_family = "wasm", target_os = "unknown") },
+-        macos_platform: { target_os = "macos" },
++        macos_platform: { all(target_os = "macos", not(feature = "wayland")) },
+         ios_platform: { all(target_vendor = "apple", not(target_os = "macos")) },
+         windows_platform: { target_os = "windows" },
+-        free_unix: { all(unix, not(target_vendor = "apple"), not(android_platform), not(target_os = "emscripten")) },
++        free_unix: { all(unix, not(ios_platform), not(android_platform), not(target_os = "emscripten")) },
+         redox: { target_os = "redox" },
+ 
+         // Native displays.
+-        x11_platform: { all(feature = "x11", free_unix, not(redox)) },
++        x11_platform: { all(feature = "x11", free_unix, not(redox), not(target_os = "macos")) },
+         wayland_platform: { all(feature = "wayland", free_unix, not(redox)) },
+         orbital_platform: { redox },
+     }
+diff --git a/winit/src/platform_impl/linux/mod.rs b/winit/src/platform_impl/linux/mod.rs
+index 877e0dc6..ca07990c 100644
+--- a/winit/src/platform_impl/linux/mod.rs
++++ b/winit/src/platform_impl/linux/mod.rs
+@@ -184,7 +184,7 @@ fn is_main_thread() -> bool {
+     rustix::thread::gettid() == rustix::process::getpid()
+ }
+ 
+-#[cfg(any(target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd"))]
++#[cfg(any(target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "macos"))]
+ fn is_main_thread() -> bool {
+     use libc::pthread_main_np;
+ 

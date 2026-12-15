@@ -1,0 +1,69 @@
+[submodule "src/cosmic-comp"]
+	path = src/cosmic-comp
+	url = https://github.com/pop-os/cosmic-comp.git
+[submodule "src/cosmic-bg"]
+	path = src/cosmic-bg
+	url = https://github.com/pop-os/cosmic-bg.git
+[submodule "src/cosmic-panel"]
+	path = src/cosmic-panel
+	url = https://github.com/pop-os/cosmic-panel.git
+[submodule "src/cosmic-session"]
+	path = src/cosmic-session
+	url = https://github.com/pop-os/cosmic-session.git
+[submodule "src/cosmic-term"]
+	path = src/cosmic-term
+	url = https://github.com/pop-os/cosmic-term.git
+[submodule "src/cosmic-launcher"]
+	path = src/cosmic-launcher
+	url = https://github.com/pop-os/cosmic-launcher.git
+[submodule "src/cosmic-applets"]
+	path = src/cosmic-applets
+	url = https://github.com/pop-os/cosmic-applets.git
+[submodule "src/cosmic-applibrary"]
+	path = src/cosmic-applibrary
+	url = https://github.com/pop-os/cosmic-applibrary.git
+[submodule "src/cosmic-workspaces-epoch"]
+	path = src/cosmic-workspaces-epoch
+	url = https://github.com/pop-os/cosmic-workspaces-epoch.git
+[submodule "src/cosmic-notifications"]
+	path = src/cosmic-notifications
+	url = https://github.com/pop-os/cosmic-notifications.git
+[submodule "src/cosmic-files"]
+	path = src/cosmic-files
+	url = https://github.com/pop-os/cosmic-files.git
+[submodule "src/cosmic-edit"]
+	path = src/cosmic-edit
+	url = https://github.com/pop-os/cosmic-edit.git
+[submodule "src/cosmic-settings"]
+	path = src/cosmic-settings
+	url = https://github.com/pop-os/cosmic-settings.git
+[submodule "src/cosmic-wallpapers"]
+	path = src/cosmic-wallpapers
+	url = https://github.com/pop-os/cosmic-wallpapers.git
+[submodule "src/pop-launcher"]
+	path = src/pop-launcher
+	url = https://github.com/pop-os/launcher.git
+[submodule "vendor/smithay"]
+	path = vendor/smithay
+	url = https://github.com/Smithay/smithay.git
+[submodule "vendor/libcosmic"]
+	path = vendor/libcosmic
+	url = https://github.com/pop-os/libcosmic.git
+[submodule "vendor/winit"]
+	path = vendor/winit
+	url = https://github.com/pop-os/winit.git
+[submodule "vendor/softbuffer"]
+	path = vendor/softbuffer
+	url = https://github.com/pop-os/softbuffer.git
+[submodule "vendor/reis"]
+	path = vendor/reis
+	url = https://github.com/ids1024/reis.git
+[submodule "vendor/smithay-client-toolkit"]
+	path = vendor/smithay-client-toolkit
+	url = https://github.com/Smithay/client-toolkit.git
+[submodule "vendor/wayland-rs"]
+	path = vendor/wayland-rs
+	url = https://github.com/Smithay/wayland-rs.git
+[submodule "vendor/xkbcommon-dl"]
+	path = vendor/xkbcommon-dl
+	url = https://github.com/rust-windowing/xkbcommon-dl.git

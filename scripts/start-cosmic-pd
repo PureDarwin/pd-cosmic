@@ -1,0 +1,82 @@
+#!/bin/sh
+# launch cosmic desktop on puredarwin drm/wayland
+
+set -e
+
+PREFIX="${COSMIC_PREFIX:-$(cd "$(dirname "$0")/.." && pwd)}"
+export DYLD_LIBRARY_PATH="$PREFIX/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+export SHELL="${SHELL:-/bin/zsh}"
+export PATH="$PREFIX/bin:/usr/local/bin:/usr/bin:/bin"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/cosmic-runtime}"
+export XDG_DATA_DIRS="$PREFIX/share:/usr/local/share:/usr/share"
+export XDG_CONFIG_DIRS="$PREFIX/share/cosmic:/etc/xdg"
+export XDG_CURRENT_DESKTOP="COSMIC"
+export XDG_SESSION_TYPE="wayland"
+export ICED_BACKEND="${ICED_BACKEND:-tiny-skia}"
+export RUST_LOG="${RUST_LOG:-warn}"
+
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+# start session dbus if not already running
+DBUS_PID=""
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-daemon >/dev/null 2>&1; then
+    DBUS_SOCK="$XDG_RUNTIME_DIR/bus"
+    rm -f "$DBUS_SOCK"
+    dbus-daemon --session --address="unix:path=$DBUS_SOCK" --nofork --nopidfile >/tmp/cosmic-dbus.log 2>&1 &
+    DBUS_PID=$!
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$DBUS_SOCK"
+fi
+
+cleanup() {
+    [ -n "${NOTIF_PID:-}" ] && kill "$NOTIF_PID" 2>/dev/null || true
+    [ -n "${PANEL_PID:-}" ] && kill "$PANEL_PID" 2>/dev/null || true
+    [ -n "${BG_PID:-}" ] && kill "$BG_PID" 2>/dev/null || true
+    [ -n "${COMP_PID:-}" ] && kill "$COMP_PID" 2>/dev/null || true
+    [ -n "${DBUS_PID:-}" ] && kill "$DBUS_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+# remove stale wayland sockets
+rm -f "$XDG_RUNTIME_DIR"/wayland-*
+
+cosmic-comp >/tmp/cosmic-comp.log 2>&1 &
+COMP_PID=$!
+
+# wait for compositor wayland socket
+WAYLAND_SOCK=""
+i=0
+while [ $i -lt 50 ]; do
+    for s in "$XDG_RUNTIME_DIR"/wayland-*; do
+        if [ -S "$s" ]; then
+            WAYLAND_SOCK="$(basename "$s")"
+            break
+        fi
+    done
+    [ -n "$WAYLAND_SOCK" ] && break
+    sleep 0.2
+    i=$((i + 1))
+done
+
+if [ -z "$WAYLAND_SOCK" ]; then
+    echo "cosmic-comp failed to create wayland socket (see /tmp/cosmic-comp.log)" >&2
+    exit 1
+fi
+
+export WAYLAND_DISPLAY="$WAYLAND_SOCK"
+
+cosmic-bg >/tmp/cosmic-bg.log 2>&1 &
+BG_PID=$!
+
+cosmic-panel >/tmp/cosmic-panel.log 2>&1 &
+PANEL_PID=$!
+
+cosmic-notifications >/tmp/cosmic-notifications.log 2>&1 &
+NOTIF_PID=$!
+
+if [ -n "${COSMIC_AUTOSTART_CMD:-}" ]; then
+    sleep 1
+    sh -c "$COSMIC_AUTOSTART_CMD" >/tmp/cosmic-autostart.log 2>&1 &
+fi
+
+wait "$COMP_PID"

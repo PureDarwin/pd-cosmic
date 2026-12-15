@@ -1,0 +1,96 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 4ea4828..bb2c49a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -59,7 +59,7 @@ git = "https://github.com/pop-os/libcosmic"
+ git = "https://github.com/pop-os/cosmic-bg"
+ 
+ [workspace.dependencies.cosmic-comp-config]
+-git = "https://github.com/pop-os/cosmic-comp"
++path = "../cosmic-comp/cosmic-comp-config"
+ features = ["output"]
+ 
+ [workspace.dependencies.cosmic-idle-config]
+@@ -116,5 +116,36 @@ debug = true
+ # upower_dbus = { path = "../dbus-settings-bindings/upower" }
+ 
+ [patch.crates-io]
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++gettext-sys = { path = "../../vendor/gettext-sys" }
++async-pidfd = { path = "../../vendor/async-pidfd" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }
++
+ atspi = { git = "https://github.com/wash2/atspi" }
+ atspi-common = { git = "https://github.com/wash2/atspi" }
++[patch."https://github.com/pop-os/libcosmic"]
++libcosmic = { path = "../../vendor/libcosmic" }
++cosmic-config = { path = "../../vendor/libcosmic/cosmic-config" }
++cosmic-launch = { path = "../../vendor/libcosmic/cosmic-launch" }
++cosmic-theme = { path = "../../vendor/libcosmic/cosmic-theme" }
++iced_winit = { path = "../../vendor/libcosmic/iced/winit" }
++iced_runtime = { path = "../../vendor/libcosmic/iced/runtime" }
++iced_core = { path = "../../vendor/libcosmic/iced/core" }
++iced_graphics = { path = "../../vendor/libcosmic/iced/graphics" }
++iced_tiny_skia = { path = "../../vendor/libcosmic/iced/tiny_skia" }
++iced_wgpu = { path = "../../vendor/libcosmic/iced/wgpu" }
++iced_renderer = { path = "../../vendor/libcosmic/iced/renderer" }
++iced_program = { path = "../../vendor/libcosmic/iced/program" }
++iced_futures = { path = "../../vendor/libcosmic/iced/futures" }
++iced_widget = { path = "../../vendor/libcosmic/iced/widget" }
++iced = { path = "../../vendor/libcosmic/iced" }
++
++[patch."https://github.com/pop-os/winit"]
++winit = { path = "../../vendor/winit/winit" }
++winit-core = { path = "../../vendor/winit/winit-core" }
++winit-common = { path = "../../vendor/winit/winit-common" }
++winit-wayland = { path = "../../vendor/winit/winit-wayland" }
++
++[patch."https://github.com/pop-os/softbuffer"]
++softbuffer = { path = "../../vendor/softbuffer" }
+diff --git a/cosmic-settings/Cargo.toml b/cosmic-settings/Cargo.toml
+index bbc6af0..a056f7c 100644
+--- a/cosmic-settings/Cargo.toml
++++ b/cosmic-settings/Cargo.toml
+@@ -124,7 +124,7 @@ git = "https://github.com/AerynOS/locales-rs"
+ optional = true
+ 
+ [features]
+-default = ["a11y", "avif", "linux", "single-instance", "wgpu", "systemd"]
++default = [ "avif", "linux", "single-instance", "wgpu", "systemd"]
+ avif = ["image/avif-native"]
+ gettext = ["dep:gettext-rs"]
+ systemd = []
+diff --git a/cosmic-settings/src/pages/desktop/appearance/mod.rs b/cosmic-settings/src/pages/desktop/appearance/mod.rs
+index e04dc53..c78348e 100644
+--- a/cosmic-settings/src/pages/desktop/appearance/mod.rs
++++ b/cosmic-settings/src/pages/desktop/appearance/mod.rs
+@@ -955,7 +955,6 @@ pub fn window_management() -> Section<crate::pages::Message> {
+                 .add(settings::item::builder(&descriptions[active_hint]).control(
+                     widget::spin_button(
+                         page.theme_manager.builder().active_hint.to_string(),
+-                        "active hint",
+                         page.theme_manager.builder().active_hint,
+                         1,
+                         0,
+@@ -966,7 +965,6 @@ pub fn window_management() -> Section<crate::pages::Message> {
+                 .add(
+                     settings::item::builder(&descriptions[gaps]).control(widget::spin_button(
+                         page.theme_manager.builder().gaps.1.to_string(),
+-                        "gaps",
+                         page.theme_manager.builder().gaps.1,
+                         1,
+                         page.theme_manager.builder().active_hint,
+diff --git a/cosmic-settings/src/service_manager.rs b/cosmic-settings/src/service_manager.rs
+index beee390..907c471 100644
+--- a/cosmic-settings/src/service_manager.rs
++++ b/cosmic-settings/src/service_manager.rs
+@@ -312,7 +312,7 @@ pub fn detect_service_manager(
+     }
+ 
+     {
+-        let mut checked = Vec::new();
++        let mut checked: Vec<&str> = Vec::new();
+         #[cfg(feature = "systemd")]
+         checked.push("systemd (/run/systemd/system)");
+         #[cfg(feature = "openrc")]

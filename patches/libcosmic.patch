@@ -1,0 +1,64 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 6df4cd0..e60aa86 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -11,7 +11,6 @@ name = "cosmic"
+ default = [
+     "winit",
+     "tokio",
+-    "a11y",
+     "dbus-config",
+     "x11",
+     "wayland",
+@@ -169,14 +168,14 @@ enumflags2 = "0.7.12"
+ roxmltree = "0.21"
+ 
+ # Enable DBus feature on Linux targets
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android"))))'.dependencies]
+ cctk = { git = "https://github.com/pop-os/cosmic-protocols", package = "cosmic-client-toolkit", optional = true }
+ cosmic-config = { path = "cosmic-config", features = ["dbus"] }
+ cosmic-settings-daemon-zbus = { git = "https://github.com/pop-os/dbus-settings-bindings" }
+ zbus.workspace = true
+ ashpd = { version = "0.14", default-features = false, optional = true }
+ 
+-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
++[target.'cfg(all(unix))'.dependencies]
+ freedesktop-icons = { package = "cosmic-freedesktop-icons", git = "https://github.com/pop-os/freedesktop-icons" }
+ freedesktop-desktop-entry = { version = "0.8.4", optional = true }
+ shlex = { version = "2.0.1", optional = true }
+diff --git a/src/core.rs b/src/core.rs
+index 2f606f3..68feead 100644
+--- a/src/core.rs
++++ b/src/core.rs
+@@ -40,7 +40,7 @@ pub struct Window {
+     pub content_container: bool,
+     pub context_is_overlay: bool,
+     pub sharp_corners: bool,
+-    pub(self) show_context: bool,
++    pub show_context: bool,
+     pub show_headerbar: bool,
+     pub show_window_menu: bool,
+     pub show_close: bool,
+diff --git a/src/widget/icon/named.rs b/src/widget/icon/named.rs
+index 124e428..a9cfd6f 100644
+--- a/src/widget/icon/named.rs
++++ b/src/widget/icon/named.rs
+@@ -64,7 +64,7 @@ impl Named {
+         self
+     }
+ 
+-    #[cfg(all(unix, not(target_os = "macos")))]
++    #[cfg(unix)]
+     #[must_use]
+     pub fn path(self) -> Option<PathBuf> {
+         let name = &*self.name;
+@@ -124,7 +124,7 @@ impl Named {
+         result
+     }
+ 
+-    #[cfg(any(not(unix), target_os = "macos"))]
++    #[cfg(not(unix))]
+     #[must_use]
+     pub fn path(self) -> Option<PathBuf> {
+         //TODO: implement icon lookup for Windows

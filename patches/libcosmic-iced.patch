@@ -1,0 +1,209 @@
+diff --git a/build_helpers/src/lib.rs b/build_helpers/src/lib.rs
+index a0f567d..ef14dc9 100644
+--- a/build_helpers/src/lib.rs
++++ b/build_helpers/src/lib.rs
+@@ -9,17 +9,17 @@ pub fn cfg_aliases_setup() {
+         // Systems.
+         android_platform: { target_os = "android" },
+         wasm_platform: { all(target_family = "wasm", not(target_os = "emscripten")) },
+-        macos_platform: { target_os = "macos" },
++        macos_platform: { all(target_os = "macos", not(feature = "wayland")) },
+         ios_platform: { target_os = "ios" },
+         windows_platform: { target_os = "windows" },
+         apple: { any(target_os = "ios", target_os = "macos") },
+-        free_unix: { all(unix, not(apple), not(android_platform), not(target_os = "emscripten")) },
++        free_unix: { all(unix, not(ios_platform), not(android_platform), not(target_os = "emscripten")) },
+         redox: { target_os = "redox" },
+ 
+         // Native displays.
+-        wayland_platform: { all(feature = "wayland", free_unix, not(wasm), not(redox)) },
+-        x11_platform: { all(feature = "x11", free_unix, not(wasm), not(redox)) },
+-        xdg_portal: { all(feature = "xdg-portal", free_unix, not(wasm), not(redox)) },
++        wayland_platform: { all(feature = "wayland", any(free_unix, target_os = "macos"), not(wasm), not(redox)) },
++        x11_platform: { all(feature = "x11", free_unix, not(wasm), not(redox), not(target_os = "macos")) },
++        xdg_portal: { all(feature = "xdg-portal", free_unix, not(target_os = "macos"), not(wasm), not(redox)) },
+         orbital_platform: { redox },
+     }
+ }
+diff --git a/core/Cargo.toml b/core/Cargo.toml
+index f3136a8..9bcac89 100644
+--- a/core/Cargo.toml
++++ b/core/Cargo.toml
+@@ -56,7 +56,7 @@ raw-window-handle.workspace = true
+ [dev-dependencies]
+ approx = "0.5"
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android"))))'.dependencies]
+ cctk.workspace = true
+ cctk.optional = true
+ 
+diff --git a/core/src/window/settings.rs b/core/src/window/settings.rs
+index f8596c4..b07bf20 100644
+--- a/core/src/window/settings.rs
++++ b/core/src/window/settings.rs
+@@ -3,11 +3,11 @@
+ #[path = "settings/windows.rs"]
+ pub mod platform;
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(all(target_os = "macos", not(feature = "wayland")))]
+ #[path = "settings/macos.rs"]
+ mod platform;
+ 
+-#[cfg(all(free_unix, not(target_os = "redox")))]
++#[cfg(any(all(free_unix, not(target_os = "redox")), all(target_os = "macos", feature = "wayland")))]
+ #[path = "settings/unix.rs"]
+ mod platform;
+ 
+diff --git a/runtime/Cargo.toml b/runtime/Cargo.toml
+index 1cb23e2..1c164a0 100644
+--- a/runtime/Cargo.toml
++++ b/runtime/Cargo.toml
+@@ -38,7 +38,7 @@ iced_accessibility.optional = true
+ window_clipboard.workspace = true
+ dnd.workspace = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android"))))'.dependencies]
+ cctk.workspace = true
+ cctk.optional = true
+ 
+diff --git a/wgpu/Cargo.toml b/wgpu/Cargo.toml
+index 1d8ece8..4bf45fa 100644
+--- a/wgpu/Cargo.toml
++++ b/wgpu/Cargo.toml
+@@ -48,7 +48,7 @@ lyon.optional = true
+ resvg.workspace = true
+ resvg.optional = true
+ 
+-[target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "redox")))'.dependencies]
++[target.'cfg(all(unix, not(target_os = "redox")))'.dependencies]
+ 
+ rustix = { version = "0.38", features = ["fs"] }
+ raw-window-handle.workspace = true
+@@ -59,7 +59,7 @@ wayland-backend = { version = "0.3.3", features = ["client_system"] }
+ wayland-client = { version = "0.31.2" }
+ wayland-sys = { version = "0.31.1", features = ["dlopen"] }
+ as-raw-xcb-connection = "1.0.1"
+-tiny-xlib = "0.2.3"
++# tiny-xlib = "0.2.3"
+ x11rb = { version = "0.13.1", features = [
+     "allow-unsafe-code",
+     "dl-libxcb",
+diff --git a/wgpu/src/window.rs b/wgpu/src/window.rs
+index af90dd7..2b62a6b 100644
+--- a/wgpu/src/window.rs
++++ b/wgpu/src/window.rs
+@@ -39,3 +39,6 @@ fn ids_from_dev(dev: u64) -> Option<(u16, u16)> {
+ 
+     Some((vendor, device))
+ }
++
++#[cfg(target_os = "macos")]
++pub(crate) fn ids_from_dev(_dev: i32) -> Option<(u16, u16)> { None }
+diff --git a/wgpu/src/window/compositor.rs b/wgpu/src/window/compositor.rs
+index 9cfe814..9abbafe 100644
+--- a/wgpu/src/window/compositor.rs
++++ b/wgpu/src/window/compositor.rs
+@@ -11,7 +11,7 @@ use crate::{Engine, Renderer};
+ 
+ #[cfg(wayland_platform)]
+ use super::wayland::get_wayland_device_ids;
+-#[cfg(wayland_platform)]
++#[cfg(x11_platform)]
+ use super::x11::get_x11_device_ids;
+ 
+ /// A window graphics backend for iced powered by `wgpu`.
+@@ -62,7 +62,7 @@ impl Compositor {
+         #[cfg(wayland_platform)]
+         let ids = compatible_window.as_ref().and_then(|window| {
+             get_wayland_device_ids(window)
+-                .or_else(|| get_x11_device_ids(window))
++                .or_else(|| { #[cfg(x11_platform)] { get_x11_device_ids(display) } #[cfg(not(x11_platform))] { None } })
+         });
+ 
+         // HACK:
+diff --git a/widget/Cargo.toml b/widget/Cargo.toml
+index 0726ae4..5dd0bb8 100644
+--- a/widget/Cargo.toml
++++ b/widget/Cargo.toml
+@@ -56,7 +56,7 @@ pulldown-cmark.optional = true
+ iced_highlighter.workspace = true
+ iced_highlighter.optional = true
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android"))))'.dependencies]
+ cctk.workspace = true
+ cctk.optional = true
+ 
+diff --git a/winit/Cargo.toml b/winit/Cargo.toml
+index 741528b..d2d81f7 100644
+--- a/winit/Cargo.toml
++++ b/winit/Cargo.toml
+@@ -64,7 +64,7 @@ iced_debug.workspace = true
+ iced_program.workspace = true
+ 
+ 
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
++[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android"))))'.dependencies]
+ 
+ mundy.workspace = true
+ mundy.optional = true
+diff --git a/winit/src/conversion.rs b/winit/src/conversion.rs
+index 91bd522..48dd773 100644
+--- a/winit/src/conversion.rs
++++ b/winit/src/conversion.rs
+@@ -153,7 +153,7 @@ pub fn window_attributes(
+             attributes.with_platform_attributes(Box::new(w_attributes));
+     }
+ 
+-    #[cfg(target_os = "macos")]
++    #[cfg(macos_platform)]
+     {
+         use winit::platform::macos::WindowAttributesMacOS;
+ 
+diff --git a/winit/src/lib.rs b/winit/src/lib.rs
+index 43c97c6..b5a7881 100644
+--- a/winit/src/lib.rs
++++ b/winit/src/lib.rs
+@@ -439,10 +439,10 @@ where
+                                 // On macOS, the `position` in `WindowAttributes` represents the "inner"
+                                 // position of the window; while on other platforms it's the "outer" position.
+                                 // We fix the inconsistency on macOS by positioning the window after creation.
+-                                #[cfg(target_os = "macos")]
++                                #[cfg(macos_platform)]
+                                 let mut window_attributes = window_attributes;
+ 
+-                                #[cfg(target_os = "macos")]
++                                #[cfg(macos_platform)]
+                                 let position =
+                                     window_attributes.position.take();
+ 
+@@ -450,7 +450,7 @@ where
+                                     .create_window(window_attributes)
+                                     .expect("Create window");
+ 
+-                                #[cfg(target_os = "macos")]
++                                #[cfg(macos_platform)]
+                                 if let Some(position) = position {
+                                     window.set_outer_position(position);
+                                 }
+@@ -542,7 +542,7 @@ where
+                                 break;
+                             }
+                             Control::SetAutomaticWindowTabbing(_enabled) => {
+-                                #[cfg(target_os = "macos")]
++                                #[cfg(macos_platform)]
+                                 {
+                                     use winit::platform::macos::ActiveEventLoopExtMacOS;
+                                     event_loop
+@@ -2680,7 +2680,7 @@ pub fn user_force_quit(
+     _modifiers: winit::keyboard::ModifiersState,
+ ) -> bool {
+     match event {
+-        #[cfg(target_os = "macos")]
++        #[cfg(macos_platform)]
+         winit::event::WindowEvent::KeyboardInput {
+             event:
+                 winit::event::KeyEvent {

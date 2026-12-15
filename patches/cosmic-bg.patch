@@ -1,0 +1,13 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 9e97055..db99ba1 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -42,3 +42,8 @@ opt-level = 3
+ 
+ [dev-dependencies]
+ tempfile = "3"
++
++[patch.crates-io]
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }

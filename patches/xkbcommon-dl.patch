@@ -1,0 +1,22 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 12fd13b5a..ce5ca0eac 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -310,7 +310,7 @@ pub fn xkbcommon_option() -> Option<&'static XkbCommon> {
+     XKBCOMMON_OPTION
+         .get_or_init(|| {
+             open_with_sonames(
+-                &["libxkbcommon.so.0", "libxkbcommon.so"],
++                &["/lib/libxkbcommon.0.dylib", "/usr/lib/libxkbcommon.0.dylib", "libxkbcommon.0.dylib", "libxkbcommon.dylib", "libxkbcommon.so.0", "libxkbcommon.so"],
+                 None,
+                 |name| unsafe { XkbCommon::open(name) },
+             )
+@@ -327,7 +327,7 @@ pub fn xkbcommon_compose_option() -> Option<&'static XkbCommonCompose> {
+     XKBCOMMON_COMPOSE_OPTION
+         .get_or_init(|| {
+             open_with_sonames(
+-                &["libxkbcommon.so.0", "libxkbcommon.so"],
++                &["/lib/libxkbcommon.0.dylib", "/usr/lib/libxkbcommon.0.dylib", "libxkbcommon.0.dylib", "libxkbcommon.dylib", "libxkbcommon.so.0", "libxkbcommon.so"],
+                 Some("compose"),
+                 |name| unsafe { XkbCommonCompose::open(name) },
+             )

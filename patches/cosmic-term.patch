@@ -1,0 +1,93 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 06d21d5..a014e2b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -85,3 +85,34 @@ debug = true
+ # cosmic-theme = { git = "https://github.com/pop-os/libcosmic//", branch = "theme-v2" }
+ # iced_futures = { git = "https://github.com/pop-os/libcosmic//", branch = "theme-v2" }
+ # iced_winit = { git = "https://github.com/pop-os/libcosmic//", branch = "theme-v2" }
++
++[patch.crates-io]
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++gettext-sys = { path = "../../vendor/gettext-sys" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }
++
++[patch."https://github.com/pop-os/libcosmic"]
++libcosmic = { path = "../../vendor/libcosmic" }
++cosmic-config = { path = "../../vendor/libcosmic/cosmic-config" }
++cosmic-theme = { path = "../../vendor/libcosmic/cosmic-theme" }
++iced_winit = { path = "../../vendor/libcosmic/iced/winit" }
++iced_runtime = { path = "../../vendor/libcosmic/iced/runtime" }
++iced_core = { path = "../../vendor/libcosmic/iced/core" }
++iced_graphics = { path = "../../vendor/libcosmic/iced/graphics" }
++iced_tiny_skia = { path = "../../vendor/libcosmic/iced/tiny_skia" }
++iced_wgpu = { path = "../../vendor/libcosmic/iced/wgpu" }
++iced_renderer = { path = "../../vendor/libcosmic/iced/renderer" }
++iced_program = { path = "../../vendor/libcosmic/iced/program" }
++iced_futures = { path = "../../vendor/libcosmic/iced/futures" }
++iced_widget = { path = "../../vendor/libcosmic/iced/widget" }
++iced = { path = "../../vendor/libcosmic/iced" }
++
++[patch."https://github.com/pop-os/winit"]
++winit = { path = "../../vendor/winit/winit" }
++winit-core = { path = "../../vendor/winit/winit-core" }
++winit-common = { path = "../../vendor/winit/winit-common" }
++winit-wayland = { path = "../../vendor/winit/winit-wayland" }
++
++[patch."https://github.com/pop-os/softbuffer"]
++softbuffer = { path = "../../vendor/softbuffer" }
+diff --git a/src/main.rs b/src/main.rs
+index d84d300..081c141 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -3254,12 +3254,8 @@ impl Application for App {
+         Task::none()
+     }
+ 
+-    fn context_drawer(&self) -> Option<context_drawer::ContextDrawer<'_, Message>> {
+-        if !self.core.window.show_context {
+-            return None;
+-        }
+-
+-        Some(match self.context_page {
++    fn context_drawer(&self) -> context_drawer::ContextDrawer<'_, Message> {
++        match self.context_page {
+             ContextPage::About => context_drawer::about(
+                 &self.about,
+                 |s| Message::LaunchUrl(s.to_string()),
+@@ -3291,7 +3287,7 @@ impl Application for App {
+                 Message::ToggleContextPage(ContextPage::PasswordManager),
+             )
+             .title(fl!("passwords-title")),
+-        })
++        }
+     }
+ 
+     fn dialog(&self) -> Option<Element<'_, Message>> {
+diff --git a/src/terminal.rs b/src/terminal.rs
+index 5518ce7..db1d551 100644
+--- a/src/terminal.rs
++++ b/src/terminal.rs
+@@ -336,6 +336,21 @@ impl Terminal {
+             event_proxy.clone(),
+         )));
+ 
++        let mut options = options;
++        if options.shell.is_none() {
++            let sh = std::env::var("SHELL")
++                .ok()
++                .filter(|v| !v.is_empty() && std::path::Path::new(v).exists())
++                .unwrap_or_else(|| {
++                    if std::path::Path::new("/bin/zsh").exists() {
++                        "/bin/zsh".to_string()
++                    } else {
++                        "/bin/sh".to_string()
++                    }
++                });
++            options.shell = Some(tty::Shell::new(sh, Vec::new()));
++        }
++
+         let window_id = 0;
+         let pty = tty::new(&options, size.into(), window_id)?;
+         #[cfg(not(windows))]

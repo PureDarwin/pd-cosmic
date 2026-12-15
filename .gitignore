@@ -1,0 +1,32 @@
+# build outputs
+out/
+target/
+**/target/
+*.tar.gz
+*.dylib
+
+# vm images, captures, and logs
+*.img
+*.qcow2
+*.iso
+*.fd
+*.ppm
+*.png
+*.log
+output.txt
+*/output.txt
+
+# nix build out-links
+result
+result-*
+*result
+*result-*
+
+# os and editor files
+.DS_Store
+._*
+.idea/
+.vscode/
+.cache/
+__pycache__/
+*.swp

@@ -1,0 +1,131 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 5c1001a..2ee0ded 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -97,3 +97,34 @@ sctk = { package = "smithay-client-toolkit", version = "0.20.0" }
+ # cosmic-dbus-networkmanager = { path = "../dbus-settings-bindings/networkmanager" }
+ # upower_dbus = { path = "../dbus-settings-bindings/upower" }
+ # nm-secret-agent-manager = { path = "../dbus-settings-bindings/nm-secret-agent-manager" }
++
++[patch.crates-io]
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++gettext-sys = { path = "../../vendor/gettext-sys" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }
++
++[patch."https://github.com/pop-os/libcosmic"]
++libcosmic = { path = "../../vendor/libcosmic" }
++cosmic-config = { path = "../../vendor/libcosmic/cosmic-config" }
++cosmic-theme = { path = "../../vendor/libcosmic/cosmic-theme" }
++iced_winit = { path = "../../vendor/libcosmic/iced/winit" }
++iced_runtime = { path = "../../vendor/libcosmic/iced/runtime" }
++iced_core = { path = "../../vendor/libcosmic/iced/core" }
++iced_graphics = { path = "../../vendor/libcosmic/iced/graphics" }
++iced_tiny_skia = { path = "../../vendor/libcosmic/iced/tiny_skia" }
++iced_wgpu = { path = "../../vendor/libcosmic/iced/wgpu" }
++iced_renderer = { path = "../../vendor/libcosmic/iced/renderer" }
++iced_program = { path = "../../vendor/libcosmic/iced/program" }
++iced_futures = { path = "../../vendor/libcosmic/iced/futures" }
++iced_widget = { path = "../../vendor/libcosmic/iced/widget" }
++iced = { path = "../../vendor/libcosmic/iced" }
++
++[patch."https://github.com/pop-os/winit"]
++winit = { path = "../../vendor/winit/winit" }
++winit-core = { path = "../../vendor/winit/winit-core" }
++winit-common = { path = "../../vendor/winit/winit-common" }
++winit-wayland = { path = "../../vendor/winit/winit-wayland" }
++
++[patch."https://github.com/pop-os/softbuffer"]
++softbuffer = { path = "../../vendor/softbuffer" }
+diff --git a/cosmic-app-list/src/wayland_handler.rs b/cosmic-app-list/src/wayland_handler.rs
+index f1e1b08..542c322 100644
+--- a/cosmic-app-list/src/wayland_handler.rs
++++ b/cosmic-app-list/src/wayland_handler.rs
+@@ -494,7 +494,15 @@ impl AppData {
+         };
+         std::thread::spawn(move || {
+             let name = c"app-list-screencopy";
+-            let Ok(fd) = rustix::fs::memfd_create(name, rustix::fs::MemfdFlags::CLOEXEC) else {
++            let Ok(fd) = ({
++                use std::os::fd::OwnedFd;
++                let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
++                let p = format!("{dir}/pd-sc-{}-{:?}", std::process::id(), std::thread::current().id());
++                std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&p).map(|f| {
++                    let _ = std::fs::remove_file(&p);
++                    OwnedFd::from(f)
++                })
++            }) else {
+                 tracing::error!("Failed to get fd for capture");
+                 return;
+             };
+diff --git a/cosmic-applet-minimize/src/wayland_handler.rs b/cosmic-applet-minimize/src/wayland_handler.rs
+index 562693e..ac6d78f 100644
+--- a/cosmic-applet-minimize/src/wayland_handler.rs
++++ b/cosmic-applet-minimize/src/wayland_handler.rs
+@@ -313,7 +313,15 @@ impl AppData {
+         };
+         std::thread::spawn(move || {
+             let name = c"minimize-applet-screencopy";
+-            let Ok(fd) = rustix::fs::memfd_create(name, rustix::fs::MemfdFlags::CLOEXEC) else {
++            let Ok(fd) = ({
++                use std::os::fd::OwnedFd;
++                let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
++                let p = format!("{dir}/pd-sc-{}-{:?}", std::process::id(), std::thread::current().id());
++                std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&p).map(|f| {
++                    let _ = std::fs::remove_file(&p);
++                    OwnedFd::from(f)
++                })
++            }) else {
+                 tracing::error!("Failed to get fd for capture");
+                 return;
+             };
+diff --git a/cosmic-applets/Cargo.toml b/cosmic-applets/Cargo.toml
+index 682fbd2..c43bd61 100644
+--- a/cosmic-applets/Cargo.toml
++++ b/cosmic-applets/Cargo.toml
+@@ -9,20 +9,12 @@ xdgen = "0.1"
+ 
+ [dependencies]
+ cosmic-app-list = { path = "../cosmic-app-list" }
+-cosmic-applet-audio = { path = "../cosmic-applet-audio" }
+-cosmic-applet-a11y = { path = "../cosmic-applet-a11y" }
+-cosmic-applet-battery = { path = "../cosmic-applet-battery" }
+-cosmic-applet-bluetooth = { path = "../cosmic-applet-bluetooth" }
+ cosmic-applet-minimize = { path = "../cosmic-applet-minimize" }
+-cosmic-applet-network = { path = "../cosmic-applet-network" }
+ cosmic-applet-notifications = { path = "../cosmic-applet-notifications" }
+-cosmic-applet-osk = { path = "../cosmic-applet-osk" }
+ cosmic-applet-power = { path = "../cosmic-applet-power" }
+ cosmic-applet-status-area = { path = "../cosmic-applet-status-area" }
+-cosmic-applet-tiling = { path = "../cosmic-applet-tiling" }
+ cosmic-applet-time = { path = "../cosmic-applet-time" }
+ cosmic-applet-workspaces = { path = "../cosmic-applet-workspaces" }
+-cosmic-applet-input-sources = { path = "../cosmic-applet-input-sources" }
+ cosmic-panel-button = { path = "../cosmic-panel-button" }
+ libcosmic.workspace = true
+ tracing.workspace = true
+diff --git a/cosmic-applets/src/main.rs b/cosmic-applets/src/main.rs
+index df339cc..342fd26 100644
+--- a/cosmic-applets/src/main.rs
++++ b/cosmic-applets/src/main.rs
+@@ -18,20 +18,12 @@ fn main() -> cosmic::iced::Result {
+ 
+     match cmd {
+         "cosmic-app-list" => cosmic_app_list::run(),
+-        "cosmic-applet-a11y" => cosmic_applet_a11y::run(),
+-        "cosmic-applet-audio" => cosmic_applet_audio::run(),
+-        "cosmic-applet-battery" => cosmic_applet_battery::run(),
+-        "cosmic-applet-bluetooth" => cosmic_applet_bluetooth::run(),
+         "cosmic-applet-minimize" => cosmic_applet_minimize::run(),
+-        "cosmic-applet-network" => cosmic_applet_network::run(),
+         "cosmic-applet-notifications" => cosmic_applet_notifications::run(),
+-        "cosmic-applet-osk" => cosmic_applet_osk::run(),
+         "cosmic-applet-power" => cosmic_applet_power::run(),
+         "cosmic-applet-status-area" => cosmic_applet_status_area::run(),
+-        "cosmic-applet-tiling" => cosmic_applet_tiling::run(),
+         "cosmic-applet-time" => cosmic_applet_time::run(),
+         "cosmic-applet-workspaces" => cosmic_applet_workspaces::run(),
+-        "cosmic-applet-input-sources" => cosmic_applet_input_sources::run(),
+         "cosmic-panel-button" => cosmic_panel_button::run(),
+         _ => Ok(()),
+     }

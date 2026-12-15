@@ -1,0 +1,104 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 9b317d07..50b08a21 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -148,3 +148,6 @@ harness = false
+ [profile.release-with-debug]
+ inherits = "release"
+ debug = true
++
++[patch.crates-io]
++reis = { path = "../reis" }
+diff --git a/src/backend/egl/ffi.rs b/src/backend/egl/ffi.rs
+index d53fab8b..0acb6ff4 100644
+--- a/src/backend/egl/ffi.rs
++++ b/src/backend/egl/ffi.rs
+@@ -144,7 +144,9 @@ pub mod egl {
+     use libloading::Library;
+     use std::sync::{LazyLock, Once};
+ 
+-    const LIB_NAME: &'static str = if cfg!(target_os = "openbsd") {
++    const LIB_NAME: &'static str = if cfg!(target_os = "macos") {
++        "/usr/lib/libEGL.1.dylib"
++    } else if cfg!(target_os = "openbsd") {
+         "libEGL.so"
+     } else {
+         "libEGL.so.1"
+diff --git a/src/xwayland/x11_sockets.rs b/src/xwayland/x11_sockets.rs
+index ddbd91be..77b74298 100644
+--- a/src/xwayland/x11_sockets.rs
++++ b/src/xwayland/x11_sockets.rs
+@@ -171,12 +171,12 @@ fn open_x11_sockets_for_display(
+ /// Open an unix socket for listening and bind it to given path
+ fn open_socket(addr: SocketAddrUnix) -> rustix::io::Result<UnixStream> {
+     // create an unix stream socket
+-    let fd = rustix::net::socket_with(
++    let fd = rustix::net::socket(
+         rustix::net::AddressFamily::UNIX,
+         rustix::net::SocketType::STREAM,
+-        rustix::net::SocketFlags::CLOEXEC,
+         None,
+     )?;
++    rustix::io::fcntl_setfd(&fd, rustix::io::FdFlags::CLOEXEC)?;
+     // bind it to requested address
+     rustix::net::bind(&fd, &addr)?;
+     rustix::net::listen(&fd, 1)?;
+diff --git a/src/xwayland/xserver.rs b/src/xwayland/xserver.rs
+index 1d65eb2f..1e6bb2fc 100644
+--- a/src/xwayland/xserver.rs
++++ b/src/xwayland/xserver.rs
+@@ -218,8 +218,14 @@ impl XWayland {
+         let display_number = lock.display_number();
+ 
+         // XWayland writes the the display number and a newline to this pipe when it's ready.
+-        let (displayfd_recv, displayfd_send) =
+-            rustix::pipe::pipe_with(rustix::pipe::PipeFlags::NONBLOCK | rustix::pipe::PipeFlags::CLOEXEC)?;
++        let (displayfd_recv, displayfd_send) = {
++            let (r, w) = rustix::pipe::pipe()?;
++            rustix::io::fcntl_setfd(&r, rustix::io::FdFlags::CLOEXEC)?;
++            rustix::io::fcntl_setfd(&w, rustix::io::FdFlags::CLOEXEC)?;
++            rustix::fs::fcntl_setfl(&r, rustix::fs::OFlags::NONBLOCK)?;
++            rustix::fs::fcntl_setfl(&w, rustix::fs::OFlags::NONBLOCK)?;
++            (r, w)
++        };
+ 
+         let mut command = Command::new("Xwayland");
+ 
+@@ -279,12 +285,15 @@ impl XWayland {
+         info!("spawning XWayland instance");
+ 
+         let child = command.spawn()?;
++        #[cfg(target_os = "linux")]
+         let pidfd = rustix::process::pidfd_open(
+             rustix::process::Pid::from_child(&child),
+             rustix::process::PidfdFlags::empty(),
+         )
+         .map_err(|err| tracing::warn!(?err, "Failed to open a pidfd for Xwayland"))
+         .ok();
++        #[cfg(not(target_os = "linux"))]
++        let pidfd: Option<std::os::unix::io::OwnedFd> = None;
+ 
+         // SAFETY: RawFd's AsRawFd impl is infallible.
+         let wrapper = unsafe { calloop::generic::FdWrapper::new(displayfd_recv.as_raw_fd()) };
+diff --git a/src/xwayland/xwm/mod.rs b/src/xwayland/xwm/mod.rs
+index d1184f49..b5dc1813 100644
+--- a/src/xwayland/xwm/mod.rs
++++ b/src/xwayland/xwm/mod.rs
+@@ -2224,9 +2224,14 @@ where
+                             return Ok(());
+                         }
+ 
+-                        let (recv_fd, send_fd) = rustix::pipe::pipe_with(
+-                            rustix::pipe::PipeFlags::CLOEXEC | rustix::pipe::PipeFlags::NONBLOCK,
+-                        )
++                        let (recv_fd, send_fd) = (|| -> rustix::io::Result<_> {
++                            let (r, w) = rustix::pipe::pipe()?;
++                            rustix::io::fcntl_setfd(&r, rustix::io::FdFlags::CLOEXEC)?;
++                            rustix::io::fcntl_setfd(&w, rustix::io::FdFlags::CLOEXEC)?;
++                            rustix::fs::fcntl_setfl(&r, rustix::fs::OFlags::NONBLOCK)?;
++                            rustix::fs::fcntl_setfl(&w, rustix::fs::OFlags::NONBLOCK)?;
++                            Ok((r, w))
++                        })()
+                         .map_err(|err| ConnectionError::IoError(std::io::Error::from(err)))?;
+ 
+                         // It seems that if we ever try to reply to a selection request after

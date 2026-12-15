@@ -1,0 +1,209 @@
+diff --git a/wayland-sys/CHANGELOG.md b/wayland-sys/CHANGELOG.md
+index 68e34552..34c50169 100644
+--- a/wayland-sys/CHANGELOG.md
++++ b/wayland-sys/CHANGELOG.md
+@@ -2,11 +2,6 @@
+ 
+ ## Unreleased
+ 
+-#### Additions
+-
+-- Client: `wl_proxy_marshal_array_flags` and `WL_MARSHAL_FLAG_DESTROY`
+-  (libwayland-client 1.20 or newer).
+-
+ ## 0.31.1 -- 2023-07-13
+ 
+ #### Bugfixes
+diff --git a/wayland-sys/src/client.rs b/wayland-sys/src/client.rs
+index 056b246e..72fc180a 100644
+--- a/wayland-sys/src/client.rs
++++ b/wayland-sys/src/client.rs
+@@ -5,16 +5,13 @@
+ #![cfg_attr(rustfmt, rustfmt_skip)]
+ 
+ #[cfg(all(feature = "client", feature = "dlopen"))]
+-use std::sync::LazyLock;
++use once_cell::sync::Lazy;
+ #[cfg(feature = "client")]
+ use super::common::*;
+ #[cfg(feature = "client")]
+ use std::os::raw::{c_char, c_int, c_void};
+ 
+ pub enum wl_proxy {}
+-
+-/// Flag for `wl_proxy_marshal_array_flags`: destroy the proxy along with sending the request.
+-pub const WL_MARSHAL_FLAG_DESTROY: u32 = 1 << 0;
+ pub enum wl_display {}
+ pub enum wl_event_queue {}
+ 
+@@ -58,7 +55,6 @@ external_library!(WaylandClient, "wayland-client",
+         fn wl_proxy_marshal_array_constructor(*mut wl_proxy, u32, *mut wl_argument, *const wl_interface) -> *mut wl_proxy,
+         fn wl_proxy_marshal_array_constructor_versioned(*mut wl_proxy, u32, *mut wl_argument, *const wl_interface, u32) -> *mut wl_proxy,
+         fn wl_proxy_marshal_array(*mut wl_proxy, u32, *mut wl_argument ) -> (),
+-        fn wl_proxy_marshal_array_flags(*mut wl_proxy, u32, *const wl_interface, u32, u32, *mut wl_argument) -> *mut wl_proxy,
+         fn wl_proxy_set_user_data(*mut wl_proxy, *mut c_void) -> (),
+         fn wl_proxy_get_user_data(*mut wl_proxy) -> *mut c_void,
+         fn wl_proxy_get_id(*mut wl_proxy) -> u32,
+@@ -95,8 +91,8 @@ external_library!(WaylandClient, "wayland-client",
+ 
+ #[cfg(all(feature = "client", feature = "dlopen"))]
+ pub fn wayland_client_option() -> Option<&'static WaylandClient> {
+-    static WAYLAND_CLIENT_OPTION: LazyLock<Option<WaylandClient>> = LazyLock::new(||{
+-        let versions = ["libwayland-client.so.0", "libwayland-client.so"];
++    static WAYLAND_CLIENT_OPTION: Lazy<Option<WaylandClient>> = Lazy::new(||{
++        let versions = ["/lib/libwayland-client.0.dylib", "/lib/libwayland-client.dylib", "libwayland-client.0.dylib", "libwayland-client.dylib", "libwayland-client.so.0", "libwayland-client.so"];
+         for ver in &versions {
+             match unsafe { WaylandClient::open(ver) } {
+                 Ok(h) => return Some(h),
+@@ -115,7 +111,7 @@ pub fn wayland_client_option() -> Option<&'static WaylandClient> {
+ 
+ #[cfg(all(feature = "client", feature = "dlopen"))]
+ pub fn wayland_client_handle() -> &'static WaylandClient {
+-    static WAYLAND_CLIENT_HANDLE: LazyLock<&'static WaylandClient> = LazyLock::new(|| wayland_client_option().expect("Library libwayland-client.so could not be loaded."));
++    static WAYLAND_CLIENT_HANDLE: Lazy<&'static WaylandClient> = Lazy::new(|| wayland_client_option().expect("Library libwayland-client.so could not be loaded."));
+ 
+     &WAYLAND_CLIENT_HANDLE
+ }
+diff --git a/wayland-sys/src/cursor.rs b/wayland-sys/src/cursor.rs
+index 0424856e..4056f7eb 100644
+--- a/wayland-sys/src/cursor.rs
++++ b/wayland-sys/src/cursor.rs
+@@ -3,9 +3,9 @@
+ //! The created handle is named `wayland_cursor_handle()`.
+ 
+ use crate::client::wl_proxy;
+-use std::os::raw::{c_char, c_int, c_uint};
+ #[cfg(feature = "dlopen")]
+-use std::sync::LazyLock;
++use once_cell::sync::Lazy;
++use std::os::raw::{c_char, c_int, c_uint};
+ 
+ pub enum wl_cursor_theme {}
+ 
+@@ -42,8 +42,8 @@ external_library!(WaylandCursor, "wayland-cursor",
+ 
+ #[cfg(feature = "dlopen")]
+ pub fn wayland_cursor_option() -> Option<&'static WaylandCursor> {
+-    static WAYLAND_CURSOR_OPTION: LazyLock<Option<WaylandCursor>> = LazyLock::new(|| {
+-        let versions = ["libwayland-cursor.so.0", "libwayland-cursor.so"];
++    static WAYLAND_CURSOR_OPTION: Lazy<Option<WaylandCursor>> = Lazy::new(|| {
++        let versions = ["/lib/libwayland-cursor.0.dylib", "/lib/libwayland-cursor.dylib", "libwayland-cursor.0.dylib", "libwayland-cursor.dylib", "libwayland-cursor.so.0", "libwayland-cursor.so"];
+ 
+         for ver in &versions {
+             match unsafe { WaylandCursor::open(ver) } {
+@@ -63,7 +63,7 @@ pub fn wayland_cursor_option() -> Option<&'static WaylandCursor> {
+ 
+ #[cfg(feature = "dlopen")]
+ pub fn wayland_cursor_handle() -> &'static WaylandCursor {
+-    static WAYLAND_CURSOR_HANDLE: LazyLock<&'static WaylandCursor> = LazyLock::new(|| {
++    static WAYLAND_CURSOR_HANDLE: Lazy<&'static WaylandCursor> = Lazy::new(|| {
+         wayland_cursor_option().expect("Library libwayland-cursor.so could not be loaded.")
+     });
+ 
+diff --git a/wayland-sys/src/egl.rs b/wayland-sys/src/egl.rs
+index fb7b23c2..1bd87b90 100644
+--- a/wayland-sys/src/egl.rs
++++ b/wayland-sys/src/egl.rs
+@@ -5,9 +5,9 @@
+ //! The created handle is named `wayland_egl_handle()`.
+ 
+ use crate::client::wl_proxy;
+-use std::os::raw::c_int;
+ #[cfg(feature = "dlopen")]
+-use std::sync::LazyLock;
++use once_cell::sync::Lazy;
++use std::os::raw::c_int;
+ 
+ pub enum wl_egl_window {}
+ 
+@@ -21,8 +21,8 @@ external_library!(WaylandEgl, "wayland-egl",
+ 
+ #[cfg(feature = "dlopen")]
+ pub fn wayland_egl_option() -> Option<&'static WaylandEgl> {
+-    static WAYLAND_EGL_OPTION: LazyLock<Option<WaylandEgl>> = LazyLock::new(|| {
+-        let versions = ["libwayland-egl.so.1", "libwayland-egl.so"];
++    static WAYLAND_EGL_OPTION: Lazy<Option<WaylandEgl>> = Lazy::new(|| {
++        let versions = ["/lib/libwayland-egl.1.dylib", "/lib/libwayland-egl.dylib", "libwayland-egl.1.dylib", "libwayland-egl.dylib", "libwayland-egl.so.1", "libwayland-egl.so"];
+ 
+         for ver in &versions {
+             match unsafe { WaylandEgl::open(ver) } {
+@@ -42,9 +42,8 @@ pub fn wayland_egl_option() -> Option<&'static WaylandEgl> {
+ 
+ #[cfg(feature = "dlopen")]
+ pub fn wayland_egl_handle() -> &'static WaylandEgl {
+-    static WAYLAND_EGL_HANDLE: LazyLock<&'static WaylandEgl> = LazyLock::new(|| {
+-        wayland_egl_option().expect("Library libwayland-egl.so could not be loaded.")
+-    });
++    static WAYLAND_EGL_HANDLE: Lazy<&'static WaylandEgl> =
++        Lazy::new(|| wayland_egl_option().expect("Library libwayland-egl.so could not be loaded."));
+ 
+     &WAYLAND_EGL_HANDLE
+ }
+diff --git a/wayland-sys/src/server.rs b/wayland-sys/src/server.rs
+index 487f9b0c..a5442521 100644
+--- a/wayland-sys/src/server.rs
++++ b/wayland-sys/src/server.rs
+@@ -11,7 +11,7 @@ use libc::{gid_t, pid_t, uid_t};
+ use std::os::raw::c_char;
+ use std::os::raw::{c_int, c_void};
+ #[cfg(all(feature = "server", feature = "dlopen"))]
+-use std::sync::LazyLock;
++use once_cell::sync::Lazy;
+ 
+ pub enum wl_client {}
+ pub enum wl_display {}
+@@ -26,7 +26,6 @@ pub type wl_event_loop_timer_func_t = unsafe extern "C" fn(*mut c_void) -> c_int
+ pub type wl_event_loop_signal_func_t = unsafe extern "C" fn(c_int, *mut c_void) -> c_int;
+ pub type wl_event_loop_idle_func_t = unsafe extern "C" fn(*mut c_void) -> ();
+ pub type wl_global_bind_func_t = unsafe extern "C" fn(*mut wl_client, *mut c_void, u32, u32) -> ();
+-pub type wl_global_withdrawn_func_t = unsafe extern "C" fn (*mut wl_global) -> ();
+ pub type wl_notify_func_t = unsafe extern "C" fn(*mut wl_listener, *mut c_void) -> ();
+ pub type wl_resource_destroy_func_t = unsafe extern "C" fn(*mut wl_resource) -> ();
+ pub type wl_display_global_filter_func_t =
+@@ -104,17 +103,12 @@ external_library!(WaylandServer, "wayland-server",
+         fn wl_event_source_timer_update(*mut wl_event_source, c_int) -> c_int,
+         fn wl_event_source_remove(*mut wl_event_source) -> c_int,
+         fn wl_event_source_check(*mut wl_event_source) -> (),
+-    // wl_fixes
+-        #[cfg(feature = "libwayland_server_1_26")]
+-        fn wl_fixes_handle_ack_global_remove(*mut wl_resource, *mut wl_resource, u32) -> (),
+     // wl_global
+         fn wl_global_remove(*mut wl_global) -> (),
+         fn wl_global_destroy(*mut wl_global) -> (),
+         #[cfg(feature = "libwayland_server_1_22")]
+         fn wl_global_get_name(*mut wl_global, *mut wl_client) -> u32,
+         fn wl_global_get_user_data(*const wl_global) -> *mut c_void,
+-        #[cfg(feature = "libwayland_server_1_26")]
+-        fn wl_global_set_withdrawn_listener(*mut wl_global, wl_global_withdrawn_func_t) -> (),
+     // wl_resource
+         fn wl_resource_post_event_array(*mut wl_resource, u32, *mut wl_argument) -> (),
+         fn wl_resource_queue_event_array(*mut wl_resource, u32, *mut wl_argument) -> (),
+@@ -167,8 +161,8 @@ external_library!(WaylandServer, "wayland-server",
+ 
+ #[cfg(all(feature = "server", feature = "dlopen"))]
+ pub fn wayland_server_option() -> Option<&'static WaylandServer> {
+-    static WAYLAND_SERVER_OPTION: LazyLock<Option<WaylandServer>> = LazyLock::new(||{
+-        let versions = ["libwayland-server.so.0", "libwayland-server.so"];
++    static WAYLAND_SERVER_OPTION: Lazy<Option<WaylandServer>> = Lazy::new(||{
++        let versions = ["/lib/libwayland-server.0.dylib", "/lib/libwayland-server.dylib", "libwayland-server.0.dylib", "libwayland-server.dylib", "libwayland-server.so.0", "libwayland-server.so"];
+         for ver in &versions {
+             match unsafe { WaylandServer::open(ver) } {
+                 Ok(h) => return Some(h),
+@@ -187,7 +181,7 @@ pub fn wayland_server_option() -> Option<&'static WaylandServer> {
+ 
+ #[cfg(all(feature = "server", feature = "dlopen"))]
+ pub fn wayland_server_handle() -> &'static WaylandServer {
+-    static WAYLAND_SERVER_HANDLE: LazyLock<&'static WaylandServer> = LazyLock::new(|| wayland_server_option().expect("Library libwayland-server.so could not be loaded."));
++    static WAYLAND_SERVER_HANDLE: Lazy<&'static WaylandServer> = Lazy::new(|| wayland_server_option().expect("Library libwayland-server.so could not be loaded."));
+ 
+     &WAYLAND_SERVER_HANDLE
+ }
+@@ -215,7 +209,7 @@ pub mod signal {
+ 
+     macro_rules! container_of(
+         ($ptr: expr, $container: ident, $field: ident) => {
+-            ($ptr as *mut u8).sub(core::mem::offset_of!($container, $field)) as *mut $container
++            ($ptr as *mut u8).sub(memoffset::offset_of!($container, $field)) as *mut $container
+         }
+     );
+ 

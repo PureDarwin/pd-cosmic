@@ -1,0 +1,56 @@
+diff --git a/src/data_device_manager/data_offer.rs b/src/data_device_manager/data_offer.rs
+index 3614a790e..e17c7cee2 100644
+--- a/src/data_device_manager/data_offer.rs
++++ b/src/data_device_manager/data_offer.rs
+@@ -436,9 +436,10 @@ impl PartialEq for UndeterminedOffer {
+ /// Fails if too many file descriptors were already open and a pipe
+ /// could not be created.
+ pub fn receive(offer: &WlDataOffer, mime_type: String) -> std::io::Result<ReadPipe> {
+-    use rustix::pipe::{pipe_with, PipeFlags};
++    use rustix::io::{fcntl_setfd, FdFlags};
++        use rustix::pipe::pipe;
+     // create a pipe
+-    let (readfd, writefd) = pipe_with(PipeFlags::CLOEXEC)?;
++    let (readfd, writefd) = pipe().and_then(|(r, w)| { fcntl_setfd(&r, FdFlags::CLOEXEC)?; fcntl_setfd(&w, FdFlags::CLOEXEC)?; Ok((r, w)) })?;
+ 
+     receive_to_fd(offer, mime_type, writefd);
+ 
+diff --git a/src/primary_selection/offer.rs b/src/primary_selection/offer.rs
+index 546dfd453..0cbd1edad 100644
+--- a/src/primary_selection/offer.rs
++++ b/src/primary_selection/offer.rs
+@@ -36,9 +36,10 @@ impl PrimarySelectionOffer {
+     /// Fails if too many file descriptors were already open and a pipe
+     /// could not be created.
+     pub fn receive(&self, mime_type: String) -> std::io::Result<ReadPipe> {
+-        use rustix::pipe::{pipe_with, PipeFlags};
++        use rustix::io::{fcntl_setfd, FdFlags};
++        use rustix::pipe::pipe;
+         // create a pipe
+-        let (readfd, writefd) = pipe_with(PipeFlags::CLOEXEC)?;
++        let (readfd, writefd) = pipe().and_then(|(r, w)| { fcntl_setfd(&r, FdFlags::CLOEXEC)?; fcntl_setfd(&w, FdFlags::CLOEXEC)?; Ok((r, w)) })?;
+ 
+         self.receive_to_fd(mime_type, writefd);
+ 
+diff --git a/src/shm/raw.rs b/src/shm/raw.rs
+index 48bab84a5..443da4870 100644
+--- a/src/shm/raw.rs
++++ b/src/shm/raw.rs
+@@ -196,7 +196,7 @@ impl RawPool {
+ 
+         let time = SystemTime::now();
+         let mut mem_file_handle = format!(
+-            "/smithay-client-toolkit-{}",
++            "/sctk-{}",
+             time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos()
+         );
+ 
+@@ -219,7 +219,7 @@ impl RawPool {
+                     let time = SystemTime::now();
+ 
+                     mem_file_handle = format!(
+-                        "/smithay-client-toolkit-{}",
++                        "/sctk-{}",
+                         time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos()
+                     );
+ 

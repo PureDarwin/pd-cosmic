@@ -1,0 +1,53 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 0b86c82..41105b7 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -9,7 +9,7 @@ rust-version = "1.93"
+ libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
+     "autosize",
+     "dbus-config",
+-    "a11y",
++    
+     "winit",
+     "multi-window",
+     "wayland",
+@@ -57,3 +57,39 @@ lto = "thin"
+ # libcosmic = { path = "../libcosmic" }
+ # cosmic-config = { path = "../libcosmic/cosmic-config" }
+ # cosmic-theme = { path = "../libcosmic/cosmic-theme" }
++
++[patch.crates-io]
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++gettext-sys = { path = "../../vendor/gettext-sys" }
++async-pidfd = { path = "../../vendor/async-pidfd" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }
++
++[patch."https://github.com/pop-os/libcosmic"]
++libcosmic = { path = "../../vendor/libcosmic" }
++cosmic-config = { path = "../../vendor/libcosmic/cosmic-config" }
++cosmic-launch = { path = "../../vendor/libcosmic/cosmic-launch" }
++cosmic-theme = { path = "../../vendor/libcosmic/cosmic-theme" }
++iced_winit = { path = "../../vendor/libcosmic/iced/winit" }
++iced_runtime = { path = "../../vendor/libcosmic/iced/runtime" }
++iced_core = { path = "../../vendor/libcosmic/iced/core" }
++iced_graphics = { path = "../../vendor/libcosmic/iced/graphics" }
++iced_tiny_skia = { path = "../../vendor/libcosmic/iced/tiny_skia" }
++iced_wgpu = { path = "../../vendor/libcosmic/iced/wgpu" }
++iced_renderer = { path = "../../vendor/libcosmic/iced/renderer" }
++iced_program = { path = "../../vendor/libcosmic/iced/program" }
++iced_futures = { path = "../../vendor/libcosmic/iced/futures" }
++iced_widget = { path = "../../vendor/libcosmic/iced/widget" }
++iced = { path = "../../vendor/libcosmic/iced" }
++
++[patch."https://github.com/pop-os/winit"]
++winit = { path = "../../vendor/winit/winit" }
++winit-core = { path = "../../vendor/winit/winit-core" }
++winit-common = { path = "../../vendor/winit/winit-common" }
++winit-wayland = { path = "../../vendor/winit/winit-wayland" }
++
++[patch."https://github.com/pop-os/softbuffer"]
++softbuffer = { path = "../../vendor/softbuffer" }
++
++[patch."https://github.com/pop-os/cosmic-comp"]
++cosmic-comp-config = { path = "../../src/cosmic-comp/cosmic-comp-config" }

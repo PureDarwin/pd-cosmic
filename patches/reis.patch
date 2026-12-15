@@ -1,0 +1,169 @@
+diff --git a/src/async_io.rs b/src/async_io.rs
+index ff5b750..cd4a7a7 100644
+--- a/src/async_io.rs
++++ b/src/async_io.rs
+@@ -5,7 +5,7 @@ use futures_util::{Stream, StreamExt};
+ use std::{
+     io,
+     pin::Pin,
+-    task::{ready, Context, Poll},
++    task::{Context, Poll},
+ };
+ 
+ pub use crate::handshake::{HandshakeError, HandshakeResp};
+@@ -36,16 +36,20 @@ impl Stream for EiEventStream {
+         if let Some(res) = async_shared::poll_pending_event(self.0.get_ref()) {
+             return res;
+         }
+-        if let Err(err) = ready!(self.0.poll_readable(context)) {
+-            return Poll::Ready(Some(Err(err)));
+-        }
+-        match self.0.get_ref().read() {
+-            Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Poll::Ready(None),
+-            Err(err) => Poll::Ready(Some(Err(err))),
+-            Ok(_) => {
+-                // `Backend::read()` reads until `WouldBlock`, EOF, or error
+-                async_shared::poll_pending_event(self.0.get_ref()).unwrap_or(Poll::Pending)
++        if let Poll::Ready(res) = Pin::new(&self.0).poll_readable(context) {
++            if let Err(err) = res {
++                return Poll::Ready(Some(Err(err)));
++            }
++            match self.0.get_ref().read() {
++                Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Poll::Ready(None),
++                Err(err) => Poll::Ready(Some(Err(err))),
++                Ok(_) => {
++                    // `Backend::read()` reads until `WouldBlock`, EOF, or error
++                    async_shared::poll_pending_event(self.0.get_ref()).unwrap_or(Poll::Pending)
++                }
+             }
++        } else {
++            Poll::Pending
+         }
+     }
+ }
+diff --git a/src/async_shared.rs b/src/async_shared.rs
+index 3845920..d17fec9 100644
+--- a/src/async_shared.rs
++++ b/src/async_shared.rs
+@@ -4,7 +4,7 @@ use futures_util::{Stream, StreamExt};
+ use std::{
+     io,
+     pin::Pin,
+-    task::{ready, Context, Poll},
++    task::{Context, Poll},
+ };
+ 
+ pub use crate::handshake::HandshakeResp;
+@@ -43,8 +43,8 @@ impl<S: Stream<Item = io::Result<PendingRequestResult<ei::Event>>> + Unpin> Stre
+         if let Some(event) = self.converter.next_event() {
+             return Poll::Ready(Some(Ok(event)));
+         }
+-        loop {
+-            match ready!(self.inner.poll_next_unpin(context)) {
++        while let Poll::Ready(res) = Pin::new(&mut self.inner).poll_next(context) {
++            match res {
+                 Some(Ok(res)) => match res {
+                     PendingRequestResult::Request(event) => {
+                         if let Err(err) = self.converter.handle_event(event) {
+@@ -68,6 +68,7 @@ impl<S: Stream<Item = io::Result<PendingRequestResult<ei::Event>>> + Unpin> Stre
+                 }
+             }
+         }
++        Poll::Pending
+     }
+ }
+ 
+diff --git a/src/event.rs b/src/event.rs
+index 5bb94b0..c5c4835 100644
+--- a/src/event.rs
++++ b/src/event.rs
+@@ -116,7 +116,7 @@ pub struct EiEventConverter {
+     devices: HashMap<ei::Device, Device>,
+     device_for_interface: HashMap<Object, Device>,
+     events: VecDeque<EiEvent>,
+-    callbacks: HashMap<ei::Callback, Box<dyn FnOnce(u64) + Send>>,
++    callbacks: HashMap<ei::Callback, Box<dyn FnOnce(u64)>>,
+     connection: Connection,
+ }
+ 
+@@ -740,7 +740,7 @@ impl EiEventConverter {
+     }
+ 
+     /// Adds a function to execute when the server informs that the the associated request is done.
+-    pub fn add_callback_handler<F: FnOnce(u64) + Send + 'static>(
++    pub fn add_callback_handler<F: FnOnce(u64) + 'static>(
+         &mut self,
+         callback: ei::Callback,
+         cb: F,
+diff --git a/src/tokio.rs b/src/tokio.rs
+index 7206efb..e798389 100644
+--- a/src/tokio.rs
++++ b/src/tokio.rs
+@@ -6,7 +6,7 @@ use futures_util::{Stream, StreamExt};
+ use std::{
+     io,
+     pin::Pin,
+-    task::{ready, Context, Poll},
++    task::{Context, Poll},
+ };
+ use tokio::io::unix::AsyncFd;
+ 
+@@ -39,20 +39,24 @@ impl Stream for EiEventStream {
+         if let Some(res) = async_shared::poll_pending_event(self.0.get_mut()) {
+             return res;
+         }
+-        match ready!(self.0.poll_read_ready_mut(context)) {
+-            Ok(mut guard) => {
+-                match guard.get_inner().read() {
+-                    Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Poll::Ready(None),
+-                    Err(err) => Poll::Ready(Some(Err(err))),
+-                    Ok(_) => {
+-                        // `Backend::read()` reads until `WouldBlock`, EOF, or error
+-                        guard.clear_ready();
+-                        async_shared::poll_pending_event(guard.get_inner_mut())
+-                            .unwrap_or(Poll::Pending)
+-                    }
++        if let Poll::Ready(guard) = Pin::new(&self.0).poll_read_ready(context) {
++            let mut guard = match guard {
++                Ok(guard) => guard,
++                Err(err) => {
++                    return Poll::Ready(Some(Err(err)));
++                }
++            };
++            match guard.get_inner().read() {
++                Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Poll::Ready(None),
++                Err(err) => Poll::Ready(Some(Err(err))),
++                Ok(_) => {
++                    // `Backend::read()` reads until `WouldBlock`, EOF, or error
++                    guard.clear_ready();
++                    async_shared::poll_pending_event(self.0.get_mut()).unwrap_or(Poll::Pending)
+                 }
+             }
+-            Err(err) => Poll::Ready(Some(Err(err))),
++        } else {
++            Poll::Pending
+         }
+     }
+ }
+diff --git a/src/util.rs b/src/util.rs
+index 5a72c5a..a8b0341 100644
+--- a/src/util.rs
++++ b/src/util.rs
+@@ -37,7 +37,7 @@ pub fn send_with_fds(
+     let mut cmsg_space = vec![MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(fds.len()))];
+     let mut cmsg_buffer = net::SendAncillaryBuffer::new(&mut cmsg_space);
+     cmsg_buffer.push(net::SendAncillaryMessage::ScmRights(fds));
+-    retry_on_intr(|| net::sendmsg(socket, buf, &mut cmsg_buffer, net::SendFlags::NOSIGNAL))
++    retry_on_intr(|| net::sendmsg(socket, buf, &mut cmsg_buffer, net::SendFlags::empty()))
+ }
+ 
+ pub fn recv_with_fds(
+@@ -55,7 +55,7 @@ pub fn recv_with_fds(
+             socket,
+             &mut [IoSliceMut::new(buf)],
+             &mut cmsg_buffer,
+-            net::RecvFlags::CMSG_CLOEXEC,
++            net::RecvFlags::empty(),
+         )
+     })?;
+     if response.bytes != 0 {

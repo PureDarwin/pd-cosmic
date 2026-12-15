@@ -1,0 +1,146 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index eeb14e9..894a333 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -9,7 +9,7 @@ anyhow = "1.0.102"
+ calloop = { version = "0.14.4", features = ["executor"] }
+ clap = { version = "4", features = ["derive"] }
+ cosmic-bg-config = { git = "https://github.com/pop-os/cosmic-bg" }
+-cosmic-comp-config = { git = "https://github.com/pop-os/cosmic-comp" }
++cosmic-comp-config = { path = "../cosmic-comp/cosmic-comp-config" }
+ env_logger = "0.11.9"
+ gbm = "0.18.0"
+ libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
+@@ -63,3 +63,36 @@ opt-level = 1
+ # libcosmic = { git = "https://github.com/pop-os/libcosmic//", branch = "theme-v2" }
+ # cosmic-config = { git = "https://github.com/pop-os/libcosmic//", branch = "theme-v2" }
+ # cosmic-theme = { git = "https://github.com/pop-os/libcosmic//", branch = "theme-v2" }
++
++[patch.crates-io]
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++gettext-sys = { path = "../../vendor/gettext-sys" }
++async-pidfd = { path = "../../vendor/async-pidfd" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }
++
++[patch."https://github.com/pop-os/libcosmic"]
++libcosmic = { path = "../../vendor/libcosmic" }
++cosmic-config = { path = "../../vendor/libcosmic/cosmic-config" }
++cosmic-launch = { path = "../../vendor/libcosmic/cosmic-launch" }
++cosmic-theme = { path = "../../vendor/libcosmic/cosmic-theme" }
++iced_winit = { path = "../../vendor/libcosmic/iced/winit" }
++iced_runtime = { path = "../../vendor/libcosmic/iced/runtime" }
++iced_core = { path = "../../vendor/libcosmic/iced/core" }
++iced_graphics = { path = "../../vendor/libcosmic/iced/graphics" }
++iced_tiny_skia = { path = "../../vendor/libcosmic/iced/tiny_skia" }
++iced_wgpu = { path = "../../vendor/libcosmic/iced/wgpu" }
++iced_renderer = { path = "../../vendor/libcosmic/iced/renderer" }
++iced_program = { path = "../../vendor/libcosmic/iced/program" }
++iced_futures = { path = "../../vendor/libcosmic/iced/futures" }
++iced_widget = { path = "../../vendor/libcosmic/iced/widget" }
++iced = { path = "../../vendor/libcosmic/iced" }
++
++[patch."https://github.com/pop-os/winit"]
++winit = { path = "../../vendor/winit/winit" }
++winit-core = { path = "../../vendor/winit/winit-core" }
++winit-common = { path = "../../vendor/winit/winit-common" }
++winit-wayland = { path = "../../vendor/winit/winit-wayland" }
++
++[patch."https://github.com/pop-os/softbuffer"]
++softbuffer = { path = "../../vendor/softbuffer" }
+diff --git a/src/backend/wayland/buffer.rs b/src/backend/wayland/buffer.rs
+index 431b1e4..400d2b5 100644
+--- a/src/backend/wayland/buffer.rs
++++ b/src/backend/wayland/buffer.rs
+@@ -87,7 +87,7 @@ impl AppData {
+         let Some(feedback) = self.dmabuf_feedback.as_ref() else {
+             return Ok(None);
+         };
+-        let drm_dev = drm_dev.unwrap_or(feedback.main_device());
++        let drm_dev = drm_dev.unwrap_or(feedback.main_device() as u64);
+         if let Some(vulkan) = &mut self.vulkan
+             && let Ok(Some(name)) = vulkan.device_name(drm_dev)
+         {
+@@ -100,6 +100,8 @@ impl AppData {
+                 return Ok(None);
+             }
+         }
++        return Ok(None); // puredarwin: use wl_shm
++        #[allow(unreachable_code)]
+         let Some((_dev_path, gbm)) = self.gbm_devices.gbm_device(drm_dev)? else {
+             return Ok(None);
+         };
+@@ -203,7 +205,7 @@ impl AppData {
+                 modifiers,
+                 formats.buffer_size,
+                 false,
+-                formats.dmabuf_device,
++                formats.dmabuf_device.map(|d| d as u64),
+             ) {
+                 Ok(Some(buffer)) => {
+                     return buffer;
+diff --git a/src/backend/wayland/gbm_devices.rs b/src/backend/wayland/gbm_devices.rs
+index a62d9e2..7f35116 100644
+--- a/src/backend/wayland/gbm_devices.rs
++++ b/src/backend/wayland/gbm_devices.rs
+@@ -1,41 +1,8 @@
+-use std::collections::hash_map::{self, HashMap};
+-use std::os::unix::fs::MetadataExt;
+-use std::path::{Path, PathBuf};
+-use std::{fs, io};
+-
+-// TODO Purge gbm devices that are no longer needed/valid?
++use std::{io, path::{Path, PathBuf}};
+ #[derive(Default)]
+-pub struct GbmDevices {
+-    devices: HashMap<u64, (PathBuf, gbm::Device<fs::File>)>,
+-}
+-
++pub struct GbmDevices;
+ impl GbmDevices {
+-    pub fn gbm_device(&mut self, dev: u64) -> io::Result<Option<(&Path, &gbm::Device<fs::File>)>> {
+-        Ok(match self.devices.entry(dev) {
+-            hash_map::Entry::Occupied(entry) => {
+-                let (path, gbm) = entry.into_mut();
+-                Some((path, gbm))
+-            }
+-            hash_map::Entry::Vacant(entry) => {
+-                if let Some(value) = find_gbm_device(dev)? {
+-                    let (path, gbm) = entry.insert(value);
+-                    Some((path, gbm))
+-                } else {
+-                    None
+-                }
+-            }
+-        })
+-    }
+-}
+-
+-fn find_gbm_device(dev: u64) -> io::Result<Option<(PathBuf, gbm::Device<fs::File>)>> {
+-    for i in std::fs::read_dir("/dev/dri")? {
+-        let i = i?;
+-        if i.metadata()?.rdev() == dev {
+-            let file = fs::File::options().read(true).write(true).open(i.path())?;
+-            log::info!("Opened gbm main device '{}'", i.path().display());
+-            return Ok(Some((i.path(), gbm::Device::new(file)?)));
+-        }
++    pub fn gbm_device(&mut self, _dev: u64) -> io::Result<Option<(&Path, &gbm::Device<std::fs::File>)>> {
++        Ok(None)
+     }
+-    Ok(None)
+ }
+diff --git a/src/backend/wayland/vulkan.rs b/src/backend/wayland/vulkan.rs
+index 6a63d7f..7788201 100644
+--- a/src/backend/wayland/vulkan.rs
++++ b/src/backend/wayland/vulkan.rs
+@@ -70,8 +70,8 @@ impl Vulkan {
+             let device_name =
+                 CStr::from_bytes_until_nul(bytemuck::cast_slice(&props.properties.device_name));
+ 
+-            let major = rustix::fs::major(dev) as _;
+-            let minor = rustix::fs::minor(dev) as _;
++            let major = rustix::fs::major(dev as _) as _;
++            let minor = rustix::fs::minor(dev as _) as _;
+             if (drm_props.primary_major, drm_props.primary_minor) == (major, minor)
+                 || (drm_props.render_major, drm_props.render_minor) == (major, minor)
+             {

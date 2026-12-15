@@ -1,0 +1,43 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index a6e714c..23bb4ba 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -53,3 +53,10 @@ features = ["io-util"]
+ 
+ [patch."https://github.com/pop-os/cosmic-protocols"]
+ "cosmic-client-toolkit" = { git = "https://github.com/pop-os//cosmic-protocols" }
++
++[patch.crates-io]
++gettext-sys = { path = "../../vendor/gettext-sys" }
++async-pidfd = { path = "../../vendor/async-pidfd" }
++smithay-client-toolkit = { path = "../../vendor/smithay-client-toolkit" }
++wayland-sys = { path = "../../vendor/wayland-rs/wayland-sys" }
++xkbcommon-dl = { path = "../../vendor/xkbcommon-dl" }
+diff --git a/bin/Cargo.toml b/bin/Cargo.toml
+index 2790a4e..09bda72 100644
+--- a/bin/Cargo.toml
++++ b/bin/Cargo.toml
+@@ -18,7 +18,6 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features =
+ ] }
+ tracing-journald = "0.3.2"
+ dirs.workspace = true
+-mimalloc = "0.1.52"
+ 
+ [dependencies.tokio]
+ workspace = true
+diff --git a/bin/src/main.rs b/bin/src/main.rs
+index 1d786d8..0583971 100644
+--- a/bin/src/main.rs
++++ b/bin/src/main.rs
+@@ -4,11 +4,8 @@
+ use pop_launcher_toolkit::plugins;
+ use pop_launcher_toolkit::service;
+ 
+-use mimalloc::MiMalloc;
+ use tracing::info;
+ 
+-#[global_allocator]
+-static GLOBAL: MiMalloc = MiMalloc;
+ 
+ #[tokio::main(flavor = "current_thread")]
+ async fn main() {
